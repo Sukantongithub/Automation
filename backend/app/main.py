@@ -6,7 +6,7 @@ import logging
 from app.core.config import settings
 from app.core.database import connect_db, close_db, get_db
 from app.core.init_db import init_db
-from app.api.routes import tasks, rss, health, executions
+from app.api.routes import tasks, rss, health, executions, notifications
 
 logging.basicConfig(
     level=logging.INFO,
@@ -44,9 +44,10 @@ app.add_middleware(
 
 # Routes
 app.include_router(health.router)
-app.include_router(tasks.router,      prefix="/api/v1")
-app.include_router(rss.router,        prefix="/api/v1")
-app.include_router(executions.router, prefix="/api/v1")
+app.include_router(tasks.router,         prefix="/api/v1")
+app.include_router(rss.router,           prefix="/api/v1")
+app.include_router(executions.router,    prefix="/api/v1")
+app.include_router(notifications.router, prefix="/api/v1")
 
 
 @app.get("/")

@@ -52,4 +52,12 @@ export const executionsApi = {
   get:     (id)     => api.get(`/executions/${id}`),
 }
 
+// ----------------------------------------------------------------
+// NOTIFICATIONS
+// ----------------------------------------------------------------
+export const notificationsApi = {
+  status: () => api.get('/notifications/status'),
+  test:   () => api.post('/notifications/test'),
+}
+
 export default api

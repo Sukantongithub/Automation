@@ -15,6 +15,7 @@ from app.models.execution import (
     ExecutionResponse, ExecutionStatus
 )
 from app.models.task import TaskStatus
+from app.services import notification_service
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,12 @@ async def start_execution(
                 "updated_at": now,
             }
         }
+    )
+
+    await notification_service.notify_task_started(
+        task_name=task_name,
+        task_id=payload.task_id,
+        execution_id=str(exec_doc["_id"]),
     )
 
     return ExecutionResponse(**_serialize(exec_doc))
@@ -162,6 +169,16 @@ async def complete_execution(
         f"Execution {payload.execution_id} completed with status={payload.status}. "
         f"Task {payload.task_id} → {new_task_status}. Next run: {next_run}"
     )
+
+    task_name = updated_exec.get("task_name", "Task")
+    if payload.status == ExecutionStatus.completed:
+        await notification_service.notify_task_completed(task_name, duration, payload.result)
+    elif payload.status == ExecutionStatus.timed_out:
+        await notification_service.notify_task_timed_out(task_name, duration)
+    elif payload.status == ExecutionStatus.needs_approval:
+        await notification_service.notify_task_needs_approval(task_name, payload.error_message)
+    else:
+        await notification_service.notify_task_failed(task_name, payload.error_message)
 
     return ExecutionResponse(**_serialize(updated_exec))
 
