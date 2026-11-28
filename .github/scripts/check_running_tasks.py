@@ -66,6 +66,19 @@ def main():
         raise SystemExit("BACKEND_API_URL environment variable is required.")
 
     with httpx.Client(timeout=30.0) as client:
+        # Reconcile any executions that exceeded timeout_seconds + grace period
+        try:
+            to_resp = client.post(
+                f"{BACKEND_API_URL}/api/v1/executions/reconcile-timeouts",
+                headers=_headers(),
+            )
+            if to_resp.status_code == 200:
+                timed_out = to_resp.json().get("timed_out_count", 0)
+                if timed_out:
+                    logger.info(f"Reconciled {timed_out} timed-out execution(s).")
+        except Exception as exc:
+            logger.warning(f"Timeout reconciliation check failed: {exc}")
+
         resp = client.get(
             f"{BACKEND_API_URL}/api/v1/executions/",
             params={"status": "running", "limit": 20},

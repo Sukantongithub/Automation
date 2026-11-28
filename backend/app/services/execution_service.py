@@ -108,32 +108,46 @@ async def complete_execution(
     if not updated_exec:
         return None
 
-    # Map execution status → task status
-    task_status_map = {
-        ExecutionStatus.completed:      TaskStatus.scheduled,   # re-schedule
-        ExecutionStatus.failed:         TaskStatus.failed,
-        ExecutionStatus.timed_out:      TaskStatus.timed_out,
-        ExecutionStatus.needs_approval: TaskStatus.needs_approval,
-    }
-    new_task_status = task_status_map.get(payload.status, TaskStatus.failed)
+    # Map execution status → task status, with safe retry handling
+    from app.core.config import settings
+    from datetime import timedelta
 
-    # Recalculate next_run_at
     task_doc = await db[TASK_COL].find_one({"_id": ObjectId(payload.task_id)})
+    current_retries = int(task_doc.get("retry_count", 0)) if task_doc else 0
     next_run = None
-    if task_doc and new_task_status == TaskStatus.scheduled:
-        from app.services.task_service import _compute_next_run
-        from app.models.task import TaskSchedule
-        import pytz  # noqa — ensure pytz available
-        try:
-            schedule = TaskSchedule(**task_doc["schedule"])
-            next_run = _compute_next_run(schedule)
-        except Exception as e:
-            logger.error(f"Failed to compute next_run_at: {e}")
+
+    if payload.status == ExecutionStatus.completed:
+        new_task_status = TaskStatus.scheduled
+        new_retry_count = 0
+        if task_doc:
+            from app.services.task_service import _compute_next_run
+            from app.models.task import TaskSchedule
+            import pytz  # noqa — ensure pytz available
+            try:
+                schedule = TaskSchedule(**task_doc["schedule"])
+                next_run = _compute_next_run(schedule)
+            except Exception as e:
+                logger.error(f"Failed to compute next_run_at: {e}")
+    elif payload.status in (ExecutionStatus.failed, ExecutionStatus.timed_out) and current_retries < settings.MAX_RETRIES:
+        new_task_status = TaskStatus.scheduled
+        new_retry_count = current_retries + 1
+        next_run = now + timedelta(minutes=15)
+        logger.warning(
+            f"Task {payload.task_id} {payload.status.value}; scheduling retry "
+            f"{new_retry_count}/{settings.MAX_RETRIES} at {next_run} UTC."
+        )
+    elif payload.status == ExecutionStatus.needs_approval:
+        new_task_status = TaskStatus.needs_approval
+        new_retry_count = current_retries
+    else:
+        new_task_status = TaskStatus.timed_out if payload.status == ExecutionStatus.timed_out else TaskStatus.failed
+        new_retry_count = current_retries
 
     task_update = {
         "status":      new_task_status.value,
         "last_run_at": now,
         "is_locked":   False,
+        "retry_count": new_retry_count,
         "updated_at":  now,
     }
     if next_run:
@@ -244,3 +258,39 @@ async def cleanup_old_executions(
     result = await db[EXEC_COL].delete_many({"started_at": {"$lt": cutoff}})
     logger.info(f"Cleaned up {result.deleted_count} executions older than {keep_days} days.")
     return result.deleted_count
+
+
+async def reconcile_timed_out_executions(
+    db: AsyncIOMotorDatabase,
+    grace_seconds: int = 300,
+) -> int:
+    """
+    Detect executions stuck in 'running' past their task's timeout_seconds + grace_seconds
+    and mark them as timed_out.
+    """
+    from datetime import timedelta
+    now = datetime.utcnow()
+    cursor = db[EXEC_COL].find({"status": ExecutionStatus.running.value})
+    timed_out_count = 0
+
+    async for exec_doc in cursor:
+        task_doc = await db[TASK_COL].find_one({"_id": ObjectId(exec_doc["task_id"])})
+        max_seconds = int(task_doc.get("timeout_seconds", 3600)) if task_doc else 3600
+        started_at = exec_doc.get("started_at")
+        if started_at and now > started_at + timedelta(seconds=max_seconds + grace_seconds):
+            await complete_execution(
+                db,
+                ExecutionResultUpdate(
+                    execution_id=str(exec_doc["_id"]),
+                    task_id=exec_doc["task_id"],
+                    status=ExecutionStatus.timed_out,
+                    logs=exec_doc.get("logs", []) + [
+                        f"[Reconciler] Execution exceeded {max_seconds}s + {grace_seconds}s grace period."
+                    ],
+                    completed_at=now,
+                    error_message="Execution timed out (reconciled by scheduler).",
+                ),
+            )
+            timed_out_count += 1
+
+    return timed_out_count

@@ -178,16 +178,87 @@ async def pause_task(db: AsyncIOMotorDatabase, task_id: str) -> Optional[TaskRes
 
 async def resume_task(db: AsyncIOMotorDatabase, task_id: str) -> Optional[TaskResponse]:
     try:
+        doc = await db[COLLECTION].find_one({"_id": ObjectId(task_id)})
+        if not doc:
+            return None
+        from app.models.task import TaskSchedule
+        next_run = _compute_next_run(TaskSchedule(**doc["schedule"]))
         result = await db[COLLECTION].find_one_and_update(
             {"_id": ObjectId(task_id)},
-            {"$set": {"status": TaskStatus.scheduled.value, "updated_at": datetime.utcnow()}},
-            return_document=True
+            {
+                "$set": {
+                    "status": TaskStatus.scheduled.value,
+                    "is_locked": False,
+                    "next_run_at": next_run,
+                    "updated_at": datetime.utcnow(),
+                }
+            },
+            return_document=True,
         )
     except Exception:
         return None
     if not result:
         return None
     return TaskResponse(**_serialize(result))
+
+
+async def trigger_run_now(db: AsyncIOMotorDatabase, task_id: str) -> Optional[TaskResponse]:
+    """
+    Queue a task for immediate pickup by the scheduler on the next cycle.
+    Rejects if the task is already queued or running.
+    """
+    try:
+        doc = await db[COLLECTION].find_one({"_id": ObjectId(task_id)})
+        if not doc:
+            return None
+        if doc.get("status") in (TaskStatus.running.value, TaskStatus.queued.value) or doc.get("is_locked"):
+            raise ValueError("Task is already queued or running.")
+
+        now = datetime.utcnow()
+        result = await db[COLLECTION].find_one_and_update(
+            {"_id": ObjectId(task_id)},
+            {
+                "$set": {
+                    "status": TaskStatus.scheduled.value,
+                    "is_locked": False,
+                    "next_run_at": now,
+                    "updated_at": now,
+                }
+            },
+            return_document=True,
+        )
+    except ValueError:
+        raise
+    except Exception:
+        return None
+    if not result:
+        return None
+    return TaskResponse(**_serialize(result))
+
+
+async def recover_stale_queued_tasks(db: AsyncIOMotorDatabase, stale_minutes: int = 30) -> int:
+    """
+    Missed-task / stuck-lock recovery:
+    Unlocks tasks that have been stuck in 'queued' for more than stale_minutes.
+    """
+    cutoff = datetime.utcnow() - timedelta(minutes=stale_minutes)
+    result = await db[COLLECTION].update_many(
+        {
+            "status": TaskStatus.queued.value,
+            "is_locked": True,
+            "updated_at": {"$lt": cutoff},
+        },
+        {
+            "$set": {
+                "status": TaskStatus.scheduled.value,
+                "is_locked": False,
+                "updated_at": datetime.utcnow(),
+            }
+        },
+    )
+    if result.modified_count:
+        logger.warning(f"Recovered {result.modified_count} stale queued task(s).")
+    return result.modified_count
 
 
 async def get_due_tasks(db: AsyncIOMotorDatabase) -> List[dict]:

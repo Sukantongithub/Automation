@@ -3,17 +3,19 @@ import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import TaskDetail from './TaskDetail'
 import { scheduleLabel, fromNow } from '../../utils/dateUtils'
-import { Pause, Play, Trash2, Clock, Calendar, Eye } from 'lucide-react'
-import { usePauseTask, useResumeTask, useDeleteTask } from '../../hooks/useTasks'
+import { Pause, Play, Trash2, Clock, Calendar, Eye, Zap } from 'lucide-react'
+import { usePauseTask, useResumeTask, useDeleteTask, useRunTaskNow } from '../../hooks/useTasks'
 
 export default function TaskCard({ task }) {
   const [showDetail, setShowDetail] = useState(false)
   const pause  = usePauseTask()
   const resume = useResumeTask()
   const del    = useDeleteTask()
+  const runNow = useRunTaskNow()
 
   const isPaused    = task.status === 'paused'
   const isScheduled = task.status === 'scheduled'
+  const isActive    = task.status === 'running' || task.status === 'queued'
 
   return (
     <>
@@ -46,13 +48,23 @@ export default function TaskCard({ task }) {
           )}
         </div>
 
-        <div className="mt-4 flex items-center gap-2 border-t border-gray-800 pt-4">
+        <div className="mt-4 flex items-center gap-2 border-t border-gray-800 pt-4 flex-wrap">
           <Button
             size="sm" variant="ghost" icon={Eye}
             onClick={() => setShowDetail(true)}
           >
             Details
           </Button>
+
+          {!isActive && (
+            <Button
+              size="sm" variant="primary" icon={Zap}
+              loading={runNow.isLoading}
+              onClick={() => runNow.mutate(task.id)}
+            >
+              Run Now
+            </Button>
+          )}
 
           {(isScheduled || isPaused) && (
             isPaused ? (

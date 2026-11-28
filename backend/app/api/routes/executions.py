@@ -75,3 +75,13 @@ async def cleanup_executions(
     """
     deleted = await execution_service.cleanup_old_executions(db, keep_days=keep_days)
     return {"deleted_count": deleted, "kept_days": keep_days}
+
+
+@router.post("/reconcile-timeouts")
+async def reconcile_timeouts(
+    grace_seconds: int = Query(300, ge=60, le=3600),
+    db=Depends(get_db),
+):
+    """Mark stale running executions as timed_out and unlock/retry their tasks."""
+    timed_out = await execution_service.reconcile_timed_out_executions(db, grace_seconds=grace_seconds)
+    return {"timed_out_count": timed_out}

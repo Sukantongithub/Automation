@@ -87,6 +87,19 @@ def main():
         raise SystemExit("BACKEND_API_URL environment variable is required.")
 
     with httpx.Client(timeout=30.0) as client:
+        # Recover any tasks stuck in 'queued' for >30m before checking due tasks
+        try:
+            rec_resp = client.post(
+                f"{BACKEND_API_URL}/api/v1/tasks/recover-missed",
+                headers=_headers(),
+            )
+            if rec_resp.status_code == 200:
+                recovered = rec_resp.json().get("recovered_count", 0)
+                if recovered:
+                    logger.info(f"Recovered {recovered} stale queued task(s).")
+        except Exception as exc:
+            logger.warning(f"Missed-task recovery check failed: {exc}")
+
         logger.info(f"Checking due tasks at {BACKEND_API_URL}/api/v1/tasks/due")
         resp = client.get(f"{BACKEND_API_URL}/api/v1/tasks/due", headers=_headers())
         resp.raise_for_status()

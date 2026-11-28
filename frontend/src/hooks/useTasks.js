@@ -67,6 +67,22 @@ export function useResumeTask() {
   )
 }
 
+export function useRunTaskNow() {
+  const qc = useQueryClient()
+  return useMutation(
+    (id) => tasksApi.runNow(id).then(r => r.data),
+    {
+      onSuccess: () => {
+        qc.invalidateQueries('tasks')
+        toast.success('Task queued for immediate execution!')
+      },
+      onError: (err) => {
+        toast.error(err?.response?.data?.detail || 'Cannot run task right now')
+      },
+    }
+  )
+}
+
 export function useDeleteTask() {
   const qc = useQueryClient()
   return useMutation(

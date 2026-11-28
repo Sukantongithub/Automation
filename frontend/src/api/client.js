@@ -18,6 +18,7 @@ export const tasksApi = {
   delete:   (id)               => api.delete(`/tasks/${id}`),
   pause:    (id)               => api.post(`/tasks/${id}/pause`),
   resume:   (id)               => api.post(`/tasks/${id}/resume`),
+  runNow:   (id)               => api.post(`/tasks/${id}/run-now`),
   stats:    ()                 => api.get('/tasks/stats'),
   due:      ()                 => api.get('/tasks/due'),
 }

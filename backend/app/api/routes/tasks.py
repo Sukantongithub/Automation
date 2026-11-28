@@ -114,6 +114,25 @@ async def resume_task(task_id: str, db=Depends(get_db)):
     return task
 
 
+@router.post("/{task_id}/run-now", response_model=TaskResponse)
+async def run_task_now(task_id: str, db=Depends(get_db)):
+    """Queue a task immediately for the next scheduler run."""
+    try:
+        task = await task_service.trigger_run_now(db, task_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
+
+
+@router.post("/recover-missed")
+async def recover_missed_tasks(stale_minutes: int = Query(30, ge=5, le=1440), db=Depends(get_db)):
+    """Unlock tasks stuck in queued state past stale_minutes."""
+    recovered = await task_service.recover_stale_queued_tasks(db, stale_minutes=stale_minutes)
+    return {"recovered_count": recovered}
+
+
 # ----------------------------------------------------------------
 # LOCK — used by GitHub Actions before submitting to Kaggle
 # ----------------------------------------------------------------
