@@ -1,0 +1,49 @@
+name: Schedule Due AI Tasks
+
+on:
+  schedule:
+    # Runs every 15 minutes (subject to GitHub Actions queue timing)
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ai-task-scheduler
+  cancel-in-progress: false
+
+jobs:
+  dispatch-due-tasks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install scheduler dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install httpx kaggle
+
+      - name: Configure Kaggle credentials
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          mkdir -p ~/.kaggle
+          python -c 'import json, os; json.dump({"username": os.environ["KAGGLE_USERNAME"], "key": os.environ["KAGGLE_KEY"]}, open(os.path.expanduser("~/.kaggle/kaggle.json"), "w"))'
+          chmod 600 ~/.kaggle/kaggle.json
+
+      - name: Check due tasks and submit to Kaggle
+        env:
+          BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
+          BACKEND_API_KEY: ${{ secrets.BACKEND_API_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_KERNEL_SLUG: ${{ secrets.KAGGLE_KERNEL_SLUG }}
+        run: |
+          python .github/scripts/dispatch_due_tasks.py
