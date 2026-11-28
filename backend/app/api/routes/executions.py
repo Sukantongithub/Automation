@@ -2,12 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import List, Optional
 
 from app.core.database import get_db
+from app.core.security import verify_api_key
 from app.models.execution import (
     ExecutionCreate, ExecutionResultUpdate, ExecutionResponse
 )
 from app.services import execution_service
 
-router = APIRouter(prefix="/executions", tags=["Executions"])
+router = APIRouter(prefix="/executions", tags=["Executions"], dependencies=[Depends(verify_api_key)])
 
 
 @router.post("/start", response_model=ExecutionResponse, status_code=201)

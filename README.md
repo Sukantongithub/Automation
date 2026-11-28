@@ -115,10 +115,31 @@ curl http://localhost:8000/api/v1/tasks/stats
 
 ---
 
-## Important Notes
+## Important Notes & Free-Tier Policy
 
-- Kaggle credentials must NEVER be committed to git
+The application is designed to operate within available free-tier limits for personal use. Actual execution capacity depends on the current quotas, GPU availability, and service policies of GitHub, Kaggle, Render, MongoDB Atlas, and other services. Free-tier limits and availability may change over time.
+
+- Kaggle credentials and API keys must NEVER be committed to git
 - Store all secrets in `.env` (backend) and GitHub Actions Secrets
-- The platform is designed for personal use within free-tier limits
-- Task scheduling is approximate (±15 min) due to GitHub Actions timing
+- Task scheduling is approximate (±15 min) due to GitHub Actions timing and Kaggle startup
 - Qwen3-4B runs only on Kaggle — NOT in the FastAPI backend
+- Render free-tier services sleep after inactivity (first request may take 30–60s)
+
+---
+
+## Deployment Guide (Phase 7)
+
+1. **MongoDB Atlas (Free Tier — 512 MB)**
+   - Create a free M0 cluster, allow network access (`0.0.0.0/0` or Render IPs), and copy your `MONGODB_URL`.
+   - Use `POST /api/v1/executions/cleanup?keep_days=30` periodically to stay under 512 MB.
+
+2. **Backend on Render (`render.yaml`)**
+   - Connect your GitHub repo to Render as a Blueprint or Web Service (`rootDir: backend`).
+   - Set `MONGODB_URL`, `ALLOWED_ORIGINS` (your Vercel URL as JSON list, e.g. `["https://your-app.vercel.app"]`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `BACKEND_API_KEY`.
+
+3. **Frontend on Vercel (`frontend/vercel.json`)**
+   - Import the repo on Vercel with Root Directory set to `frontend`.
+   - Set `VITE_API_BASE_URL` to your Render backend URL and `VITE_API_KEY` to match `BACKEND_API_KEY`.
+
+4. **GitHub Actions Secrets**
+   - Add `KAGGLE_USERNAME`, `KAGGLE_KEY`, `KAGGLE_KERNEL_SLUG`, `BACKEND_API_URL`, and `BACKEND_API_KEY` under **Settings → Secrets and variables → Actions**.

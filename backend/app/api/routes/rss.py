@@ -2,10 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from typing import List
 
 from app.core.database import get_db
+from app.core.security import verify_api_key
 from app.models.rss import RssFeedCreate, RssFeedResponse, RssFeedItem
 from app.services import rss_service
 
-router = APIRouter(prefix="/rss", tags=["RSS Feeds"])
+router = APIRouter(prefix="/rss", tags=["RSS Feeds"], dependencies=[Depends(verify_api_key)])
 
 
 @router.post("/", response_model=RssFeedResponse, status_code=201)

@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "AI Task Automation Platform"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = True
+    BACKEND_API_KEY: str = ""
 
     # CORS
     ALLOWED_ORIGINS: List[str] = [

@@ -2,13 +2,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import List, Optional
 
 from app.core.database import get_db
+from app.core.security import verify_api_key
 from app.models.task import (
     TaskCreate, TaskUpdate, TaskResponse, ParsedInstruction
 )
 from app.services import task_service
 from app.parsers.instruction_parser import parse_instruction
 
-router = APIRouter(prefix="/tasks", tags=["Tasks"])
+router = APIRouter(prefix="/tasks", tags=["Tasks"], dependencies=[Depends(verify_api_key)])
 
 
 # ----------------------------------------------------------------
